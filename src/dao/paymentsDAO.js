@@ -7,6 +7,7 @@ const { addServerLog } = require('../services/serverLogsService');
 const PDWalletLogs = require('../dto/PDWalletLogs');
 const { raw, meta, or, id } = require('../validators/invoiceValidator');
 const { end } = require('pdfkit');
+const { recordCouponUsages, buildCouponUsageCreatedAtFilter } = require('../helpers/couponUsageHelper');
 
 module.exports = {
 
@@ -647,16 +648,7 @@ module.exports = {
                     final_price_calculation: orderInfo.final_result
                 }, { transaction });
 
-                //coupon usage 
-                if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                    console.log('coupon is not null');
-                    const newCouponUsageRec = await CouponUsage.create({
-                        coupon_id: orderInfo.coupon_ids,
-                        customer_id: orderInfo.user_id
-                    }, { transaction });
-                } else {
-                    console.log('coupon is null');
-                }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
 
                 // tip wallet update
                 if (orderInfo.tip_added && orderInfo.tip_amount > 0) {
@@ -881,16 +873,7 @@ module.exports = {
             }
 
             dmoResult.cash_payment_id = newPayment.id;
-            //coupon usage 
-            if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                console.log('coupon is not null');
-                const newCouponUsageRec = await CouponUsage.create({
-                    coupon_id: orderInfo.coupon_ids,
-                    customer_id: orderInfo.user_id
-                }, { transaction });
-            } else {
-                console.log('coupon is null');
-            }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
             // tip wallet update
             if (orderInfo.tip_added && orderInfo.tip_amount > 0) {
                 console.log('adding tip to chauffeur wallet');
@@ -1150,16 +1133,7 @@ module.exports = {
             }
             dmoResult.cash_payment_id = newPayment.id;
 
-            //coupon usage 
-            if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                // console.log('coupon is not null');
-                const newCouponUsageRec = await CouponUsage.create({
-                    coupon_id: orderInfo.coupon_ids,
-                    customer_id: orderInfo.user_id
-                }, { transaction });
-            } else {
-                console.log('coupon is null');
-            }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
             console.log('before tip wallet update');
             // tip wallet update
             if (orderInfo.tip_added && orderInfo.tip_amount > 0) {
@@ -1718,16 +1692,7 @@ module.exports = {
                 is_zeizzu_org: orderInfo.is_arg,
                 final_price_calculation: orderInfo.final_result
             }, { transaction });
-            //console.log('org wallet payment method 6');
-            if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                console.log('coupon is not null');
-                const newCouponUsageRec = await CouponUsage.create({
-                    coupon_id: orderInfo.coupon_ids,
-                    customer_id: orderInfo.user_id
-                }, { transaction });
-            } else {
-                console.log('coupon is null');
-            }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
             //console.log('org wallet payment method 7');
             const PK = `${orderInfo.user_id}`;
             const SK = `#${orderInfo.ride_id}`;
@@ -3258,16 +3223,7 @@ module.exports = {
             }
             dmoResult.cash_payment_id = newPayment.id;
 
-            //coupon usage 
-            if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                // console.log('coupon is not null');
-                const newCouponUsageRec = await CouponUsage.create({
-                    coupon_id: orderInfo.coupon_ids,
-                    customer_id: orderInfo.user_id
-                }, { transaction });
-            } else {
-                console.log('coupon is null');
-            }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
 
 
             const PK = `${orderInfo.user_id}`;
@@ -3632,16 +3588,7 @@ module.exports = {
                     final_price_calculation: orderInfo.final_result
                 }, { transaction });
 
-                //coupon usage 
-                if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                    console.log('coupon is not null');
-                    const newCouponUsageRec = await CouponUsage.create({
-                        coupon_id: orderInfo.coupon_ids,
-                        customer_id: orderInfo.user_id
-                    }, { transaction });
-                } else {
-                    console.log('coupon is null');
-                }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
 
                 const PK = `${orderInfo.user_id}`;
                 const SK = `#${orderInfo.ride_id}`;
@@ -3786,15 +3733,7 @@ module.exports = {
                 is_zeizzu_org: orderInfo.is_arg
             }, { transaction });
 
-            if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                console.log('coupon is not null');
-                const newCouponUsageRec = await CouponUsage.create({
-                    coupon_id: orderInfo.coupon_ids,
-                    customer_id: orderInfo.user_id
-                }, { transaction });
-            } else {
-                console.log('coupon is null');
-            }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
 
             const PK = `${orderInfo.user_id}`;
             const SK = `#${orderInfo.ride_id}`;
@@ -3970,16 +3909,7 @@ module.exports = {
             }, { transaction });
         }
 
-            //coupon usage 
-            if (orderInfo.is_coupon_applied && orderInfo.coupon_ids !== null) {
-                console.log('coupon is not null');
-                const newCouponUsageRec = await CouponUsage.create({
-                    coupon_id: orderInfo.coupon_ids,
-                    customer_id: orderInfo.user_id
-                }, { transaction });
-            } else {
-                console.log('coupon is null');
-            }
+            await recordCouponUsages(CouponUsage, orderInfo, transaction);
 
             // tip update to chauffeur tip wallet
             if (orderInfo.tip_added && orderInfo.tip_amount > 0) {
@@ -4439,16 +4369,10 @@ module.exports = {
         try {
             const offset = (page - 1) * limit;
 
-            const start_date_utc = start_date ? new Date(start_date).toISOString() : null;
-            //const end_date_utc = end_date ? new Date(end_date).toISOString() : null;
-            const end_date_utc = new Date(end_date + 'T' + new Date().toTimeString().split(' ')[0]);
-            //console.log('start_date_utc', start_date_utc);
-            //console.log('end_date_utc', end_date_utc);
             const whereClause = {};
-            if (start_date && end_date) {
-                whereClause.createdAt = {
-                    [Op.between]: [start_date_utc, end_date_utc]
-                };
+            const createdAtRange = buildCouponUsageCreatedAtFilter(Op, start_date, end_date);
+            if (createdAtRange) {
+                whereClause.createdAt = createdAtRange;
             }
 
             const rows = await CouponMaster.findAll({
@@ -4509,16 +4433,10 @@ module.exports = {
         try {
             const offset = (page - 1) * limit;
 
-            const start_date_utc = start_date ? new Date(start_date).toISOString() : null;
-            //const end_date_utc = end_date ? new Date(end_date).toISOString() : null;
-            const end_date_utc = new Date(end_date + 'T' + new Date().toTimeString().split(' ')[0]);
-            //console.log('start_date_utc', start_date_utc);
-            //console.log('end_date_utc', end_date_utc);
             const whereClause = {};
-            if (start_date && end_date) {
-                whereClause.createdAt = {
-                    [Op.between]: [start_date_utc, end_date_utc]
-                };
+            const createdAtRange = buildCouponUsageCreatedAtFilter(Op, start_date, end_date);
+            if (createdAtRange) {
+                whereClause.createdAt = createdAtRange;
             }
 
             if (coupon_id) {

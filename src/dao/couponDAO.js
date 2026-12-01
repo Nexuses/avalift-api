@@ -6,7 +6,8 @@ const {
   CouponUsage,
   UserGroup
 } = require("../dto");
-const { get } = require("../routes/authRoutes");
+// NOTE: do not require routes here — that creates circular deps and can leave
+ // couponService/couponFunctions exports undefined at runtime.
 const db = require("../dto");
 const { Op } = require("sequelize");
 const { addServerLog } = require("../services/serverLogsService"); // Update the path as needed
@@ -36,19 +37,28 @@ const getApplicableCouponsForUser = async (userGroupIds) => {
       },
     );
     console.log("conditions", conditions)
-    conditions.push(
+
+    // Unrestricted coupons OR coupons matching one of the user's groups
+    const audienceFilters = [
       db.sequelize.literal(
         `"CouponMaster"."id" NOT IN (SELECT DISTINCT "coupon_id" FROM "CouponUserGroups")`
-      )
-    );
+      ),
+    ];
     if (userGroupIds.length > 0) {
-      const userGroupIdsList = userGroupIds.join(",");
-      conditions.push(
-        db.sequelize.literal(
-          `"CouponMaster"."id" IN (SELECT DISTINCT "coupon_id" FROM "CouponUserGroups" WHERE "user_group_id" IN (${userGroupIdsList}))`
-        )
-      );
+      const userGroupIdsList = userGroupIds
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+        .join(",");
+      if (userGroupIdsList) {
+        audienceFilters.push(
+          db.sequelize.literal(
+            `"CouponMaster"."id" IN (SELECT DISTINCT "coupon_id" FROM "CouponUserGroups" WHERE "user_group_id" IN (${userGroupIdsList}))`
+          )
+        );
+      }
     }
+    conditions.push({ [Op.or]: audienceFilters });
+
     const coupons = await CouponMaster.findAll({
       where: {
         [Op.and]: conditions,

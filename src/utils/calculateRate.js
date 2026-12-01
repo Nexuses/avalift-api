@@ -296,15 +296,17 @@ const splitMinutesToHours = (totalMinutes) => {
   let couponErrors = [];
   let isCouponApplied = false;
 
-  if (
-    couponIds.length > 0 &&
-    customerDetails.customer_id &&
-    customerDetails.organization_id
-  ) {
+  // Organization is optional: personal rides still need coupons to apply.
+  // Coupon-level organization restrictions are enforced inside validateAndCalculateDiscount.
+  const normalizedCouponIds = Array.isArray(couponIds)
+    ? couponIds.filter((id) => id != null && id !== "")
+    : [];
+
+  if (normalizedCouponIds.length > 0 && customerDetails.customer_id) {
     console.log("Coupons Applied");
     try {
       const couponResult = await applyCouponsToRideByIds(
-        couponIds,
+        normalizedCouponIds,
         customerDetails
       );
       coupon_discount = couponResult.totalDiscount;
@@ -319,11 +321,10 @@ const splitMinutesToHours = (totalMinutes) => {
       isCouponApplied = false;
     }
 
-    // If any coupon errors exist, flag should be false
-    if (
-      (couponErrors && couponErrors.length > 0) ||
-      (appliedCoupons && appliedCoupons.length === 0)
-    ) {
+    // Applied only when at least one coupon produced a discount.
+    // Per-coupon validation errors are returned separately and should not
+    // wipe a successful apply for other coupons in the same request.
+    if (!appliedCoupons || appliedCoupons.length === 0 || coupon_discount <= 0) {
       isCouponApplied = false;
     }
   }

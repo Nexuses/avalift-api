@@ -4831,7 +4831,7 @@ const getCouponUsageSummary = async (start_date, end_date, page, limit) => {
 
         const results = await paymentsDAO.getCouponUsageDetails(start_date, end_date, page, limit);
 
-        if (!results || results.length === 0) {
+        if (!results || !Array.isArray(results.data)) {
             return {
                 success: false,
                 message: "No coupon usage details found for the given date range.",
@@ -4870,7 +4870,7 @@ const getCouponWiseUsageDetails = async (start_date, end_date, page, limit, coup
 
         const results = await paymentsDAO.getCouponWiseUsageDetails(start_date, end_date, page, limit, coupon_id);
 
-        if (!results || results.length === 0) {
+        if (!results || !Array.isArray(results.data)) {
             return {
                 success: false,
                 message: "No coupon wise usage details found for the given date range.",

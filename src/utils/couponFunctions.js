@@ -10,10 +10,17 @@ const validateAndCalculateDiscount = async (coupon, ride, userGroups = []) => {
   const now = new Date();
 
   // 1. Validate coupon is active and within valid dates.
+  // Treat valid_to as inclusive through end-of-day UTC so date-only values
+  // like "2026-12-31" remain valid for the whole calendar day.
   if (!coupon.is_active) {
     throw new Error(`Coupon ${coupon.coupon_code} is inactive`);
   }
-  if (now < new Date(coupon.valid_from) || now > new Date(coupon.valid_to)) {
+  const validFrom = new Date(coupon.valid_from);
+  const validTo = new Date(coupon.valid_to);
+  if (!Number.isNaN(validTo.getTime())) {
+    validTo.setUTCHours(23, 59, 59, 999);
+  }
+  if (now < validFrom || now > validTo) {
     throw new Error(`Coupon ${coupon.coupon_code} is not valid at this time`);
   }
 
@@ -29,12 +36,15 @@ const validateAndCalculateDiscount = async (coupon, ride, userGroups = []) => {
   }
 
   // 3. User group check.
-  const couponGroupIds = await getApplicableUserGroupIds(coupon.id);
+  // Compare as numbers so Sequelize string/number differences do not
+  // falsely reject users who are actually in an allowed group.
+  const couponGroupIds = (await getApplicableUserGroupIds(coupon.id)).map(Number);
   if (couponGroupIds.length > 0) {
-    const intersection = couponGroupIds.filter((groupId) =>
-      userGroups.includes(groupId)
+    const userGroupIdSet = new Set((userGroups || []).map(Number));
+    const hasMatchingGroup = couponGroupIds.some((groupId) =>
+      userGroupIdSet.has(groupId)
     );
-    if (intersection.length === 0) {
+    if (!hasMatchingGroup) {
       throw new Error(
         `Coupon ${coupon.coupon_code} is not applicable for this user group`
       );

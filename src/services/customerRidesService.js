@@ -564,29 +564,18 @@ const calculateEstimatedFare = async (rideData, orgId, user_id) => {
       }
     }
     //console.log("Coupon IDs:", coupon_ids);
-    // Calculate estimated amount
+    // Calculate estimated amount (must await — coupons are applied asynchronously)
     let estimatedAmount;
-    if (user_wallet.success) {
-      estimatedAmount = calculateEstimatedAmount(
-        rate_type,
-        estimated_time_in_minutes,
-        pricing[0],
-        [],
-        user_wallet.wallet_balance,
-        coupon_ids,
-        customerDetails
-      );
-    } else {
-      estimatedAmount = calculateEstimatedAmount(
-        rate_type,
-        estimated_time_in_minutes,
-        pricing[0],
-        [],
-        user_wallet.wallet_balance,
-        coupon_ids,
-        customerDetails
-      );
-    }
+    const walletBalance = user_wallet.success ? user_wallet.wallet_balance : 0;
+    estimatedAmount = await calculateEstimatedAmount(
+      rate_type,
+      estimated_time_in_minutes,
+      pricing[0],
+      [],
+      walletBalance,
+      Array.isArray(coupon_ids) ? coupon_ids : [],
+      customerDetails
+    );
     return estimatedAmount;
   } catch (error) {
     console.error("Error calculating estimated fare:", error.message);

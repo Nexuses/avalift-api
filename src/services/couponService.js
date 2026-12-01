@@ -78,7 +78,11 @@ const markCouponInactiveService = async (couponId) => {
  */
 const applyCouponsToRideByIds = async (couponIds = [], ride) => {
   try {
-    const coupons = await getCouponsByIds(couponIds);
+    // Lazy requires avoid circular-dependency undefined exports when
+    // payments/calculateRate load this module mid-initialization.
+    const couponDao = require("../dao/couponDAO");
+    const { validateAndCalculateDiscount: validateCoupon } = require("../utils/couponFunctions");
+    const coupons = await couponDao.getCouponsByIds(couponIds);
     console.log("FETCHED COUPON: ", coupons);
     const userGroups = await getUserGroupIdsByUserId(ride.customer_id);
 
@@ -88,7 +92,7 @@ const applyCouponsToRideByIds = async (couponIds = [], ride) => {
     // Validate each coupon concurrently using Promise.allSettled
     const validations = await Promise.allSettled(
       coupons.map(async (coupon) => {
-        const discount = await validateAndCalculateDiscount(
+        const discount = await validateCoupon(
           coupon,
           ride,
           userGroups
@@ -150,7 +154,7 @@ const applyCouponsToRideByIds = async (couponIds = [], ride) => {
     totalDiscount = Math.min(totalDiscount, ride.subtotal);
 
     const appliedCoupons = validCoupons.map(({ coupon, discount }) => ({
-      coupon_id: coupon.coupon_id,
+      coupon_id: coupon.id,
       coupon_code: coupon.coupon_code,
       discount,
     }));
@@ -174,11 +178,14 @@ const applyCouponsToRideByIds = async (couponIds = [], ride) => {
  */
 const fetchApplicableCoupons = async (userId) => {
   try {
-    //const userGroupId = await getUserGroupIdsByUserId(userId);
-    //return await getApplicableCouponsForUser(userGroupId);
-    const coupons = await getApplicableCpnforUser(userId);
+    const userGroupIds = await getUserGroupIdsByUserId(userId);
+    // Lazy require avoids circular-dependency undefined exports.
+    const couponDao = require("../dao/couponDAO");
+    // Return all currently valid coupons for this user's audience
+    // (unrestricted + matching user groups), not only the welcome coupon.
+    const coupons = await couponDao.getApplicableCouponsForUser(userGroupIds || []);
     const isUsersFirstRide = await canApplyFirstRideCoupon(userId.toString());
-    return {coupons, isUsersFirstRide};
+    return { coupons, isUsersFirstRide };
   } catch (error) {
     await addServerLog({
       log_level: "ERROR",
