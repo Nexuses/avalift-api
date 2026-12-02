@@ -705,7 +705,8 @@ const cancelRide = async (rideId, userId, cancellation_reason) => {
         if (
           diffMins <= 10 &&
           ride.rate_type !== "rta_test" &&
-          ride.rate_type !== "garage_ride"
+          ride.rate_type !== "garage_ride" &&
+          ride.rate_type !== "pet_ride"
         ) {
           cancellationAmount = pricing[0].rates.base_fare;
         } else {

@@ -225,6 +225,13 @@ const splitMinutesToHours = (totalMinutes) => {
       estimatedAmount = pricing.rates.garage_ride || 55;
       break;
     }
+    case "pet_ride":{
+      if (pricing.rates.pet_ride === undefined || pricing.rates.pet_ride === null) {
+        throw new Error("Pet ride rate not configured for this organization.");
+      }
+      estimatedAmount = pricing.rates.pet_ride;
+      break;
+    }
     default:{
       throw new Error("Invalid rate type");
     }

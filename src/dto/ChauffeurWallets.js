@@ -1,5 +1,4 @@
 const { Model, DataTypes } = require('sequelize');
-const { Sequelize } = require('.');
 
 module.exports = (sequelize) => {
     class ChauffeurWallet extends Model {

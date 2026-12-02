@@ -8,6 +8,11 @@ const {
   getPricingForOrg,
 } = require("../dao/pricingsDAO");
 const { addServerLog } = require("../services/serverLogsService");
+const {
+  canManageOrgRideTypes,
+  assertRatesOnlyUpdate,
+  getRateKeySet,
+} = require("../helpers/pricingAccessHelper");
 
 /**
  * Joi validation schema for pricing data
@@ -51,6 +56,7 @@ const pricingSchema = Joi.object({
     full_day: Joi.number(),
     rta_test: Joi.number(),
     garage_ride: Joi.number(),
+    pet_ride: Joi.number(),
     fixed: Joi.number(),
   }).required(),
 }).custom((value, helpers) => {
@@ -63,6 +69,7 @@ const pricingSchema = Joi.object({
       "full_day",
       "rta_test",
       "garage_ride",
+      "pet_ride",
       "fixed",
     ];
     if (orgId === 1) {
@@ -83,11 +90,22 @@ const pricingSchema = Joi.object({
         }
       }
     } else {
-      // for other orgs, only fixed is required
-      if (rates.fixed === undefined) {
+      // Other orgs: at least one configured rate type (enable/disable via presence)
+      const enabledKeys = getRateKeySet(rates);
+      if (enabledKeys.length === 0) {
         return helpers.error("any.custom", {
-          message: "'fixed' is required when organization is not Avalift",
+          message: "At least one ride type rate is required for the organization",
         });
+      }
+      if (rates.per_hour_tiers) {
+        const tiers = Object.keys(rates.per_hour_tiers || {}).map(Number);
+        for (let h = 1; h <= 12; ++h) {
+          if (!tiers.includes(h)) {
+            return helpers.error("any.custom", {
+              message: `Missing per_hour_tiers['${h}'] when hourly tiers are enabled`,
+            });
+          }
+        }
       }
     }
     return value;
@@ -100,7 +118,7 @@ const pricingSchema = Joi.object({
  * @param {string|number} allowedOrganisation The org ID or "*" for super-user
  * @returns {Promise<string>} The pricing_id of the newly created/updated pricing.
  */
-const addPricingService = async (pricingData, allowedOrganisation) => {
+const addPricingService = async (pricingData, allowedOrganisation, actor = {}) => {
   try {
     // 1. Validate input with Joi
     const { error } = pricingSchema.validate(pricingData);
@@ -108,10 +126,23 @@ const addPricingService = async (pricingData, allowedOrganisation) => {
       throw Object.assign(new Error(error.details?.[0]?.context?.message || error.message), { statusCode: 400 });
     }
 
+    // Only Super Admin / Avalift team may create pricing with a chosen ride-type set
+    if (!canManageOrgRideTypes({ organization_id: allowedOrganisation, ...actor })) {
+      throw Object.assign(
+        new Error("Only Super Admin / Avalift team can add or modify ride types on pricing."),
+        { statusCode: 403 }
+      );
+    }
+
     // 2. Determine final organization_id
     if (allowedOrganisation === "*") {
       if (!pricingData.organization_id) {
         throw Object.assign(new Error("Organization ID is required when allowedOrganisation is '*'."), { statusCode: 400 });
+      }
+    } else if (allowedOrganisation === 1 || allowedOrganisation === "1") {
+      // Avalift-scoped actors may target other orgs when body supplies organization_id
+      if (!pricingData.organization_id) {
+        pricingData.organization_id = 1;
       }
     } else {
       pricingData.organization_id = allowedOrganisation;
@@ -215,7 +246,7 @@ const getOtherChargesForOrg = async (data) => {
 };
 
 
-const editPricingService = async (organization_id, pricing_id, updatedData) => {
+const editPricingService = async (organization_id, pricing_id, updatedData, actor = {}) => {
   try {
 
     console.log("pricing_id: ", pricing_id);
@@ -224,11 +255,6 @@ const editPricingService = async (organization_id, pricing_id, updatedData) => {
       err.statusCode = 400;
       throw err;
     }
-    // 1. Validate updated data with Joi
-    // const { error } = pricingSchema.validate(updatedData);
-    // if (error) {
-    //   throw new Error(`Validation error: ${error.details[0].message}`);
-    // }
 
     // 2. Retrieve the existing pricing record
     const existingPricing = await getPricingById(organization_id, pricing_id);
@@ -242,6 +268,25 @@ const editPricingService = async (organization_id, pricing_id, updatedData) => {
       const err = new Error(`Pricing with id ${pricing_id} is not active.`);
       err.statusCode = 409;
       throw err;
+    }
+
+    // Non–type-managers may only update rates of existing ride types
+    if (!canManageOrgRideTypes(actor)) {
+      if (updatedData.replace_rates === true) {
+        const err = new Error(
+          "Only Super Admin / Avalift team can replace or remove ride types on pricing."
+        );
+        err.statusCode = 403;
+        throw err;
+      }
+      if (updatedData.rates) {
+        const ratesError = assertRatesOnlyUpdate(existingPricing.rates, updatedData.rates);
+        if (ratesError) {
+          const err = new Error(ratesError);
+          err.statusCode = 403;
+          throw err;
+        }
+      }
     }
 
     // 3. Ensure date consistency for the updated data
@@ -283,18 +328,29 @@ const editPricingService = async (organization_id, pricing_id, updatedData) => {
       }
     }
 
-    // 5. Merge existing pricing with the updated data
-    const updatedPricingItem = {
-      ...existingPricing,
-      ...updatedData,
-      rates: {
+    // 5. Merge existing pricing with the updated data.
+    // Type managers may replace the rates map (enable/disable types).
+    // Others only merge values onto existing keys.
+    let nextRates;
+    if (updatedData.rates && canManageOrgRideTypes(actor) && updatedData.replace_rates === true) {
+      nextRates = { ...updatedData.rates };
+    } else if (updatedData.rates) {
+      nextRates = {
         ...existingPricing.rates,
         ...updatedData.rates,
         per_hour_tiers: {
           ...existingPricing.rates?.per_hour_tiers,
-          ...updatedData.rates?.per_hour_tiers
-        }
-      },
+          ...updatedData.rates?.per_hour_tiers,
+        },
+      };
+    } else {
+      nextRates = existingPricing.rates;
+    }
+
+    const updatedPricingItem = {
+      ...existingPricing,
+      ...updatedData,
+      rates: nextRates,
       mandatory_charges: {
         ...existingPricing.mandatory_charges,
         ...updatedData.mandatory_charges
@@ -307,6 +363,7 @@ const editPricingService = async (organization_id, pricing_id, updatedData) => {
       effective_from: effectiveFromDate.toISOString(),
       effective_to: effectiveToDate.toISOString(),
     };
+    delete updatedPricingItem.replace_rates;
 
     console.log("updatedPricingItem: ", updatedPricingItem);
 

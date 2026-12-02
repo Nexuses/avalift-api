@@ -2,6 +2,7 @@ const invoiceDAO = require("../dao/invoiceDAO");
 const ridesDAO = require("../dao/ridesDAO");
 const paymentsDAO = require("../dao/paymentsDAO");
 const { generateInvoicePDF, addWatermarkToInvoice } = require('../utils/generateInvoicePDF');
+const { generateDriverUtilizationPDF } = require('../utils/generateDriverUtilizationPDF');
 const PaymentsService = require('./paymentsService');
 const organizationDAO = require("../dao/organizationDAO");
 const bankDetailsDAO = require("../dao/bankDetailDAO");
@@ -58,6 +59,23 @@ module.exports = {
       };
 
       const filePath = await generateInvoicePDF(pdfData);
+
+      // Auto-generate Driver Utilization Report alongside the invoice
+      let utilizationFilePath = null;
+      try {
+        utilizationFilePath = await generateDriverUtilizationPDF({
+          ...pdfData,
+          rideAmountMap: totalAmount.rideAmountMap,
+        });
+      } catch (utilError) {
+        console.error("Driver utilization PDF failed (invoice still saved):", utilError.message);
+        await addServerLog({
+          log_level: "ERROR",
+          service_name: "generateInvoice.utilization",
+          error_message: `Driver utilization PDF error - ${utilError.message}.`,
+        });
+      }
+
       const organization = await organizationDAO.findById(organization_id);
       
       // Step 5: Save invoice details in Invoices table
@@ -68,6 +86,7 @@ module.exports = {
         ride_ids: rideIds,
         total_amount: totalAmount.totalAmount,
         invoice_file: filePath,
+        utilization_report_file: utilizationFilePath,
         is_paid: false,
         start_date,
         end_date,

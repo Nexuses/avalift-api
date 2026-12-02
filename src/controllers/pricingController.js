@@ -19,7 +19,7 @@ module.exports = {
     try {
       const allowedOrganisation = req.user.organization_id;
       const pricingData = req.body;
-      const pricingId = await addPricingService(pricingData, allowedOrganisation);
+      const pricingId = await addPricingService(pricingData, allowedOrganisation, req.user);
 
       res.status(201).json({
         success: true,
@@ -79,7 +79,8 @@ module.exports = {
       const updatedPricing = await editPricingService(
         organisation_id,
         pricing_id,
-        updatedData
+        updatedData,
+        req.user
       );
   
       res.status(200).json({

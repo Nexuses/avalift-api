@@ -222,11 +222,20 @@ const scheduledRideRequestBodySchema = Joi.object({
   }),
 
   rate_type: Joi.string()
-    .valid("per_min", "per_hour", "full_day", "half_day", "fixed")
+    .valid(
+      "per_min",
+      "per_hour",
+      "full_day",
+      "half_day",
+      "fixed",
+      "garage_ride",
+      "rta_test",
+      "pet_ride"
+    )
     .required()
     .messages({
       "any.only":
-        "Rate type must be either 'per_min' / 'per_hour' / 'full_day' / 'half_day' / 'fixed",
+        "Rate type must be either 'per_min' / 'per_hour' / 'full_day' / 'half_day' / 'fixed' / 'garage_ride' / 'rta_test' / 'pet_ride'",
       "any.required": "Rate type is required",
     }),
 
@@ -370,7 +379,16 @@ const scheduledRideRequestDbSchema = Joi.object({
   ride_type: Joi.string().valid("scheduled").required(),
 
   rate_type: Joi.string()
-    .valid("per_min", "per_hour", "full_day", "half_day", "fixed")
+    .valid(
+      "per_min",
+      "per_hour",
+      "full_day",
+      "half_day",
+      "fixed",
+      "garage_ride",
+      "rta_test",
+      "pet_ride"
+    )
     .required(),
 
   requested_pickup_point: Joi.string().required(),

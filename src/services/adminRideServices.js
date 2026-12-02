@@ -654,7 +654,7 @@ module.exports = {
             const reachedTime = new Date(reachedLog.datetime);
             const diffMins = (reachedTime - acceptedTime) / (1000 * 60);
             // If driver reached within 10 minutes, charge base fare
-            if (diffMins <= 10 && ride.rate_type !== "rta_test" && ride.rate_type !== "garage_ride") {
+            if (diffMins <= 10 && ride.rate_type !== "rta_test" && ride.rate_type !== "garage_ride" && ride.rate_type !== "pet_ride") {
               cancellationAmount = pricing[0].rates.base_fare;
             } else {
               cancellationAmount = 0;

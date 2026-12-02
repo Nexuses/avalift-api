@@ -1,6 +1,5 @@
 const vehicleValidator = require("../validators/vehicleValidator");
 const vehicleService = require("../services/vehicleService");
-const { use } = require("../routes");
 const { addServerLog } = require("../services/serverLogsService"); // Update the path if needed
 const {uploadToS3} = require("../utils/s3Uploader");
 const  {VehicleDetail} = require("../dto")

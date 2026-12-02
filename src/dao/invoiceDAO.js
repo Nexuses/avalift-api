@@ -4,6 +4,7 @@ const { addServerLog } = require('../services/serverLogsService');
 const ddbDocClient = require("./ddbClient");
 const ridesDAO = require('../dao/ridesDAO');
 const vehicleDAO = require('../dao/vehicleDAO');
+const userDAO = require('../dao/userDAO');
 const {
   GetCommand,
   PutCommand,
@@ -104,16 +105,26 @@ module.exports = {
   
       const rideAmountMap = {};
   
+      const emptyRideMeta = () => ({
+        amount: 0,
+        vat: 0,
+        pickup: null,
+        drop: null,
+        date: null,
+        vehicle_id: null,
+        chauffeur_id: null,
+        chauffeur_name: "Unassigned",
+        rate_type: "N/A",
+        duration_minutes: 0,
+      });
+
       // Populate map from Payments
       paymentResults.forEach(({ ride_id, total_revenue }) => {
         const amount = parseFloat(total_revenue || 0);
         rideAmountMap[ride_id] = {
+          ...emptyRideMeta(),
           amount,
           vat: vatMap[ride_id] || 0,
-          pickup: null,
-          drop: null,
-          date: null,
-          vehicle_id: null
         };
       });
   
@@ -121,21 +132,53 @@ module.exports = {
       walletPayments.forEach(({ ride_id, total_wallet_revenue }) => {
         const amount = parseFloat(total_wallet_revenue || 0);
         if (!rideAmountMap[ride_id]) {
-          rideAmountMap[ride_id] = { amount: 0, vat: vatMap[ride_id] || 0, pickup: null, drop: null, date: null, vehicle_id: null };
+          rideAmountMap[ride_id] = {
+            ...emptyRideMeta(),
+            vat: vatMap[ride_id] || 0,
+          };
         }
         rideAmountMap[ride_id].amount += amount;
       });
   
-      // Fetch and merge ride details
+      // Fetch and merge ride details (incl. chauffeur utilization fields)
       for (const rideId of rideIds) {
         const ride = await ridesDAO.getRideById(rideId);
-        const vehicle = await vehicleDAO.getById(ride.vehicle_id);
-        if (ride && rideAmountMap[rideId]) {
-          rideAmountMap[rideId].pickup = ride.requested_pickup_point || "N/A";
-          rideAmountMap[rideId].drop = ride.requested_drop_point || "N/A";
-          rideAmountMap[rideId].date = ride.order_date ? new Date(ride.order_date).toLocaleDateString() : "N/A";
-          rideAmountMap[rideId].vehicle_id = vehicle?.registration_no || "N/A";
+        if (!ride || !rideAmountMap[rideId]) continue;
+
+        const vehicle = ride.vehicle_id
+          ? await vehicleDAO.getById(ride.vehicle_id)
+          : null;
+
+        let chauffeurName = "Unassigned";
+        if (ride.chauffeur_id) {
+          try {
+            const chauffeur = await userDAO.findById(ride.chauffeur_id);
+            if (chauffeur) {
+              chauffeurName = `${chauffeur.first_name || ""} ${chauffeur.last_name || ""}`.trim() || `Chauffeur #${ride.chauffeur_id}`;
+            } else {
+              chauffeurName = `Chauffeur #${ride.chauffeur_id}`;
+            }
+          } catch {
+            chauffeurName = `Chauffeur #${ride.chauffeur_id}`;
+          }
         }
+
+        const durationMinutes = Number(
+          ride.estimated_time_in_minutes ||
+            ride.final_price_calculation?.time_in_minutes ||
+            0
+        );
+
+        rideAmountMap[rideId].pickup = ride.requested_pickup_point || "N/A";
+        rideAmountMap[rideId].drop = ride.requested_drop_point || "N/A";
+        rideAmountMap[rideId].date = ride.order_date
+          ? new Date(ride.order_date).toLocaleDateString()
+          : "N/A";
+        rideAmountMap[rideId].vehicle_id = vehicle?.registration_no || "N/A";
+        rideAmountMap[rideId].chauffeur_id = ride.chauffeur_id || null;
+        rideAmountMap[rideId].chauffeur_name = chauffeurName;
+        rideAmountMap[rideId].rate_type = ride.rate_type || "N/A";
+        rideAmountMap[rideId].duration_minutes = durationMinutes;
       }
   
       // Compute totals

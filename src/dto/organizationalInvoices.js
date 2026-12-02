@@ -63,6 +63,10 @@ module.exports = (sequelize) => {
         type: DataTypes.STRING, // Store the file path or URL
         allowNull: false,
       },
+      utilization_report_file: {
+        type: DataTypes.STRING, // Driver utilization PDF URL (generated with invoice)
+        allowNull: true,
+      },
       ride_ids: {
         type: DataTypes.ARRAY(DataTypes.STRING), // Store ride IDs as an array
         allowNull: false,

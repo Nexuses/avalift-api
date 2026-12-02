@@ -36,7 +36,8 @@ const rideRequestBodySchema = Joi.object({
       "full_day",
       "half_day",
       "garage_ride",
-      "rta_test"
+      "rta_test",
+      "pet_ride"
     )
     .required()
     .messages({
@@ -164,7 +165,8 @@ const scheduledRideRequestBodySchema = Joi.object({
       "full_day",
       "half_day",
       "garage_ride",
-      "rta_test"
+      "rta_test",
+      "pet_ride"
     )
     .required()
     .messages({
@@ -315,7 +317,8 @@ const rideRequestDbSchema = Joi.object({
       "full_day",
       "half_day",
       "garage_ride",
-      "rta_test"
+      "rta_test",
+      "pet_ride"
     )
     .required(),
 
@@ -431,6 +434,7 @@ const calculateEstimateSchema = Joi.object({
       "half_day",
       "garage_ride",
       "rta_test",
+      "pet_ride",
       "fixed"
     )
     .required()
@@ -486,7 +490,8 @@ const adminCreateRideSchema = Joi.object({
         "fixed",
         "full_day",
         "garage_ride",
-        "rta_test"
+      "rta_test",
+      "pet_ride"
       )
       .required(),
   }),
@@ -563,7 +568,8 @@ const scheduledRideRequestDbSchema = Joi.object({
       "full_day",
       "half_day",
       "garage_ride",
-      "rta_test"
+      "rta_test",
+      "pet_ride"
     )
     .required(),
 

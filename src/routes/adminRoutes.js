@@ -31,7 +31,7 @@ router.put(
 );
 
 router.post("/add-pricing", authorize('orders.create'), pricingController.addPricing);
-router.patch("/update-pricing", pricingController.editPricing);
+router.patch("/update-pricing", authorize('orders.create'), pricingController.editPricing);
 router.post("/get-pricing", pricingController.getPricing);
 router.get("/get-all-chauffeur-rides-by-id", authorize('drivers.view'), chauffeurAdminPanelController.getAllRidesOfChauffeur);
 router.post("/get-all-chauffeur-rides/:page/:limit", authorize('drivers.view'), ridesAdminpanelController.getallChauffeurRides);
